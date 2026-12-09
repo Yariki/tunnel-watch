@@ -129,7 +129,6 @@ class Worker:
                             "digest": digest,
                         }
                     )
-                    provider.cursors[value["container_id"]] = int(at.timestamp())
                 else:
                     db.add(Event(server_id=server_id, kind=kind, data=value))
             if parsed:
@@ -150,6 +149,13 @@ class Worker:
                         present.add(key)
                 db.add(Event(server_id=server_id, kind="logs.updated", data={"count": len(parsed)}))
             await db.commit()
+            # Advance the reconnect cursor only after the corresponding batch is
+            # durable. A failed commit must replay from the older database position.
+            for value in parsed:
+                container_id = value["container_id"]
+                provider.cursors[container_id] = max(
+                    provider.cursors.get(container_id, 0), int(value["at"].timestamp())
+                )
 
     async def operations(self, server_id, provider):
         async with sessions() as db:
@@ -220,7 +226,7 @@ class Worker:
                                     .group_by(Log.container_id)
                                 )
                             ).all()
-                            cursors = {cid: int(stamp.timestamp()) for cid, stamp in rows}
+                            cursors = {cid: int(aware(stamp).timestamp()) for cid, stamp in rows}
                         # SDK initialization performs blocking API negotiation.
                         try:
                             docker = await asyncio.to_thread(

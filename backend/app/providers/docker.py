@@ -46,12 +46,21 @@ class DockerProvider:
         self.stop = threading.Event()
         self.streams = {}
         self.futures = {}
+        self.completed_streams = set()
         self.pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="docker-stream")
         self.dropped = 0
         self.last_event = int(datetime.now().timestamp())
         self.collect_task = None
 
-    def emit(self, kind, data):
+    def emit(self, kind, data, durable=False):
+        if durable:
+            while not self.stop.is_set():
+                try:
+                    self.messages.put((kind, data), timeout=0.5)
+                    return
+                except queue.Full:
+                    continue
+            return
         try:
             self.messages.put_nowait((kind, data))
         except queue.Full:
@@ -63,9 +72,13 @@ class DockerProvider:
             if container_id == "__events__":
                 stream = self.client.events(decode=True, since=self.last_event)
             else:
-                options = {"timestamps": True, "stream": True, "follow": True, "tail": 200}
+                # Start from the complete log history Docker still retains. On reconnect,
+                # replay the last stored second too: Docker's `since` cursor is second
+                # precision, so the overlap protects lines sharing the boundary second.
+                # The worker deduplicates the overlap before storing it.
+                options = {"timestamps": True, "stream": True, "follow": True, "tail": "all"}
                 if container_id in self.cursors:
-                    options.update(since=max(0, self.cursors[container_id] - 1), tail="all")
+                    options["since"] = max(0, self.cursors[container_id] - 1)
                 stream = self.client.api.logs(container_id, **options)
             self.streams[container_id] = stream
             for chunk in stream:
@@ -92,8 +105,13 @@ class DockerProvider:
                         self.emit(
                             "log",
                             {"container_id": container_id, "line": line[: settings().max_log_bytes + 100]},
+                            durable=True,
                         )
+            else:
+                if container_id != "__events__":
+                    self.completed_streams.add(container_id)
         except Exception as exc:
+            self.completed_streams.discard(container_id)
             self.emit("collection.gap", {"container_id": container_id, "reason": type(exc).__name__})
         finally:
             if stream is not None:
@@ -101,10 +119,14 @@ class DockerProvider:
             self.streams.pop(container_id, None)
             self.stream_slots.release()
 
-    def ensure_stream(self, key):
+    def ensure_stream(self, key, retry_completed=False):
         future = self.futures.get(key)
         if future and not future.done():
             return True
+        if key in self.completed_streams and not retry_completed:
+            return True
+        if retry_completed:
+            self.completed_streams.discard(key)
         if len([f for f in self.futures.values() if not f.done()]) >= 32:
             return False
         if self.stream_slots.acquire(blocking=False):
@@ -142,7 +164,9 @@ class DockerProvider:
                     self.previous[container.id] = stats
                 except docker.errors.DockerException:
                     data["metrics_unavailable"] = True
-                data["logs_streaming"] = self.ensure_stream(container.id)
+            # Docker returns retained history even for stopped containers. Such a stream
+            # ends after backfill and is kept complete until the container runs again.
+            data["logs_streaming"] = self.ensure_stream(container.id, retry_completed=bool(state.get("Running")))
             data.update(metrics)
             observations.append(
                 Observation(

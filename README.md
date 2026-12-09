@@ -47,7 +47,7 @@ Use **Connection** to replace credentials or accept a verified replacement host 
 - Lifecycle events, continuous log streams, searchable retained logs, saved text filters, and recurring-error grouping.
 - Logs display the container name, server, and short Docker ID. Filter container names with **Name starts with** or **Exact name**; both matches are case-insensitive and combine with text, severity, server, and time filters. Recent activity also identifies the container. Older records use retained Docker inventory when available; an unknown name still leaves the Docker ID visible.
 - Audited start, stop and restart requests with explicit confirmation and execution-time permission checks.
-- Timestamps and fingerprints allow overlapping log backfills after reconnects. Missing history, stream failures, or overload are reported as collection gaps.
+- Timestamps and fingerprints allow overlapping log backfills after reconnects, including stopped containers. The worker drains retained Docker logs with backpressure so a large catch-up does not silently overflow its queue. Docker can only return logs still retained by its configured logging driver; deleted containers and rotated-away data cannot be recovered.
 
 Logs are redacted before storage for common credential patterns. Pattern redaction is not a guarantee that arbitrary application output contains no sensitive information; log access has a separate permission. Logs are plain text in the UI, never executable HTML. Records are capped at 16 KiB. Multiline stack traces are retained as individual timestamped lines; recurring-error analysis groups matching error signatures rather than reconstructing complete stack traces.
 
