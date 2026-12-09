@@ -298,7 +298,7 @@ export function App() {
         />
       )}
       {view === "Settings" && canManage && (
-        <Settings servers={servers} onError={onError} />
+        <Settings servers={servers} resources={resources} onError={onError} />
       )}
     </WorkspaceShell>
   );

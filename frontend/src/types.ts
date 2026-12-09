@@ -72,5 +72,6 @@ export type Rule = {
   severity: string;
   enabled: boolean;
   server_ids: string[];
+  container_ids: string[];
 };
 export type Metric = { at: string; values: Record<string, number> };

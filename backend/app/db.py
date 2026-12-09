@@ -153,6 +153,7 @@ class Rule(Base):
     severity: Mapped[str] = mapped_column(String(20), default="warning")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     server_ids: Mapped[list] = mapped_column(JSON, default=list)
+    container_ids: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class Alert(Base):

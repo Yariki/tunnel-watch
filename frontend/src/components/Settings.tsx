@@ -8,14 +8,16 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import { api, post, put, patch } from "../api";
-import type { Server, Rule } from "../types";
+import type { Resource, Server, Rule } from "../types";
 import { Field, Panel, Empty, Status, time } from "./common";
 
 export function Settings({
   servers,
+  resources,
   onError,
 }: {
   servers: Server[];
+  resources: Resource[];
   onError: (e: unknown) => void;
 }) {
   const [tab, setTab] = useState("Rules"),
@@ -32,6 +34,7 @@ export function Settings({
     severity: "warning",
     enabled: true,
     server_ids: [],
+    container_ids: [],
   });
   const [channel, setChannel] = useState({
     name: "",
@@ -105,6 +108,9 @@ export function Settings({
                   <small>
                     {r.metric} {r.operator} {r.threshold} · for {r.duration}s ·
                     cooldown {r.cooldown}s
+                    {r.metric === "error_logs" && r.container_ids?.length
+                      ? ` · ${r.container_ids.length} containers`
+                      : ""}
                   </small>
                 </div>
                 <Tag intent={r.severity === "critical" ? "danger" : "warning"}>
@@ -152,7 +158,11 @@ export function Settings({
               <Field label="Metric">
                 <HTMLSelect
                   value={rule.metric}
-                  onChange={(e) => setRule({ ...rule, metric: e.target.value })}
+                  onChange={(e) => setRule({
+                    ...rule,
+                    metric: e.target.value,
+                    container_ids: e.target.value === "error_logs" ? rule.container_ids : [],
+                  })}
                   options={[
                     "server_unreachable",
                     "data_stale",
@@ -229,6 +239,15 @@ export function Settings({
                     setRule({
                       ...rule,
                       server_ids: e.target.value ? [e.target.value] : [],
+                      container_ids: e.target.value
+                        ? rule.container_ids.filter((id) =>
+                            resources.some(
+                              (resource) =>
+                                resource.external_id === id &&
+                                resource.server_id === e.target.value,
+                            ),
+                          )
+                        : rule.container_ids,
                     })
                   }
                   options={[
@@ -237,6 +256,42 @@ export function Settings({
                   ]}
                 />
               </Field>
+              {rule.metric === "error_logs" && (
+                <Field
+                  label="Container scope"
+                  hint="Leave empty to combine errors from all containers in the selected server scope."
+                >
+                  <div className="rule-container-scope">
+                    {resources
+                      .filter((resource) =>
+                        resource.provider === "docker" &&
+                        resource.kind === "container" &&
+                        (resource.state !== "removed" || rule.container_ids.includes(resource.external_id)) &&
+                        (!rule.server_ids.length || rule.server_ids.includes(resource.server_id)),
+                      )
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((resource) => (
+                        <Checkbox
+                          key={`${resource.server_id}:${resource.external_id}`}
+                          checked={rule.container_ids.includes(resource.external_id)}
+                          label={`${resource.name}${resource.state === "removed" ? " (removed)" : ""} · ${servers.find((server) => server.id === resource.server_id)?.name || "Unknown server"} · ${resource.external_id.slice(0, 12)}`}
+                          onChange={(event) => setRule({
+                            ...rule,
+                            container_ids: event.currentTarget.checked
+                              ? [...new Set([...rule.container_ids, resource.external_id])]
+                              : rule.container_ids.filter((id) => id !== resource.external_id),
+                          })}
+                        />
+                      ))}
+                    {!resources.some((resource) =>
+                      resource.provider === "docker" &&
+                      resource.kind === "container" &&
+                      (resource.state !== "removed" || rule.container_ids.includes(resource.external_id)) &&
+                      (!rule.server_ids.length || rule.server_ids.includes(resource.server_id)),
+                    ) && <small>No containers discovered in this server scope.</small>}
+                  </div>
+                </Field>
+              )}
               <Button
                 type="submit"
                 intent="primary"

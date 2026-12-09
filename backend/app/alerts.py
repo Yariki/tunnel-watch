@@ -51,29 +51,61 @@ async def evaluate(db, stale_seconds=45):
                         server.id,
                         server.name,
                         int(server_down if rule.metric == "server_unreachable" else stale),
+                        None,
                     )
                 ]
             elif rule.metric == "error_logs":
                 if stale or server_down:
                     continue
-                count = await db.scalar(
-                    select(func.count())
-                    .select_from(Log)
-                    .where(
-                        Log.server_id == server.id, Log.level == "error", Log.at > at - timedelta(minutes=5)
+                if rule.container_ids:
+                    containers = [
+                        resource
+                        for resource in owned
+                        if resource.provider == "docker"
+                        and resource.kind == "container"
+                        and resource.external_id in rule.container_ids
+                    ]
+                    samples = []
+                    for container in containers:
+                        count = await db.scalar(
+                            select(func.count())
+                            .select_from(Log)
+                            .where(
+                                Log.server_id == server.id,
+                                Log.container_id == container.external_id,
+                                Log.level == "error",
+                                Log.at > at - timedelta(minutes=5),
+                            )
+                        )
+                        samples.append(
+                            (
+                                f"{server.id}:{container.external_id}",
+                                container.name,
+                                count,
+                                container.external_id,
+                            )
+                        )
+                else:
+                    count = await db.scalar(
+                        select(func.count())
+                        .select_from(Log)
+                        .where(
+                            Log.server_id == server.id,
+                            Log.level == "error",
+                            Log.at > at - timedelta(minutes=5),
+                        )
                     )
-                )
-                samples = [(server.id, server.name, count)]
+                    samples = [(server.id, server.name, count, None)]
             else:
                 samples = [
-                    (r.id, r.name, r.data[rule.metric])
+                    (r.id, r.name, r.data[rule.metric], None)
                     for r in owned
                     if rule.metric in r.data
                     and (at - aware(r.collected_at)).total_seconds() <= stale_seconds
                     and not server_down
                     and r.state != "removed"
                 ]
-            for target, name, value in samples:
+            for target, name, value, container_id in samples:
                 key = (rule.id, target)
                 alert = existing.get(key)
                 breached = COMPARE[rule.operator](value, rule.threshold)
@@ -112,6 +144,7 @@ async def evaluate(db, stale_seconds=45):
                     "threshold": rule.threshold,
                     "operator": rule.operator,
                     "server_id": server.id,
+                    "container_id": container_id,
                     "correlation": f"server:{server.id}",
                     "probable_cause": "SSH transport or authentication failure" if server_down else None,
                 }

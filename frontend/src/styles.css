@@ -965,6 +965,22 @@ td small {
 .settings-form > .bp6-control {
   margin-bottom: 15px;
 }
+.rule-container-scope {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px 2px;
+}
+.rule-container-scope .bp6-control {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.rule-container-scope > small {
+  display: block;
+  color: var(--muted);
+  padding-bottom: 8px;
+}
 .settings-form hr {
   border: 0;
   border-top: 1px solid var(--border);

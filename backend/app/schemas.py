@@ -93,6 +93,7 @@ class RuleIn(Strict):
     severity: Literal["info", "warning", "critical"] = "warning"
     enabled: bool = True
     server_ids: list[str] = Field(default_factory=list)
+    container_ids: list[str] = Field(default_factory=list)
 
     @field_validator("metric")
     @classmethod
