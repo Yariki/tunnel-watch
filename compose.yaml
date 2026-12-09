@@ -1,0 +1,94 @@
+name: tunnel-watch
+x-backend: &backend
+  build: ./backend
+  environment: &environment
+    TW_DATABASE_URL: postgresql+asyncpg://tunnelwatch:${POSTGRES_PASSWORD:?Run python3 scripts/setup.py}@postgres/tunnelwatch
+    TW_PUBLIC_ORIGIN: ${TW_PUBLIC_ORIGIN:-http://localhost:8080}
+    TW_SECURE_COOKIES: ${TW_SECURE_COOKIES:-false}
+    TW_POLL_SECONDS: ${TW_POLL_SECONDS:-15}
+    TW_LOG_RETENTION_DAYS: ${TW_LOG_RETENTION_DAYS:-7}
+    TW_METRIC_RETENTION_DAYS: ${TW_METRIC_RETENTION_DAYS:-14}
+    TW_ROLLUP_RETENTION_DAYS: ${TW_ROLLUP_RETENTION_DAYS:-90}
+    TW_EVENT_RETENTION_DAYS: ${TW_EVENT_RETENTION_DAYS:-90}
+    TW_AUDIT_RETENTION_DAYS: ${TW_AUDIT_RETENTION_DAYS:-365}
+    TW_MAX_LOG_STREAMS: ${TW_MAX_LOG_STREAMS:-24}
+    TW_MAX_SERVERS: ${TW_MAX_SERVERS:-8}
+    TW_LLM_URL: ${TW_LLM_URL:-}
+    TW_LLM_MODEL: ${TW_LLM_MODEL:-}
+    TW_LLM_MODE: ${TW_LLM_MODE:-ollama}
+  secrets:
+    - encryption_key
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=128m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tunnelwatch
+      POSTGRES_DB: tunnelwatch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/setup.py}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U tunnelwatch -d tunnelwatch]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: [sh, -c, "alembic upgrade head && python -m app.bootstrap"]
+    secrets:
+      - encryption_key
+      - admin_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    <<: *backend
+    command: [python, -m, app.worker]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    ports:
+      - "${TW_BIND_ADDRESS:-127.0.0.1}:${TW_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:
+
+secrets:
+  encryption_key:
+    file: ./secrets/encryption_key
+  admin_password:
+    file: ./secrets/admin_password
+

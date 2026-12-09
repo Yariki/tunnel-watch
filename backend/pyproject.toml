@@ -1,0 +1,26 @@
+[project]
+name = "tunnel-watch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "fastapi>=0.115,<1", "uvicorn[standard]>=0.34,<1", "asyncssh[bcrypt]>=2.20,<3",
+  "docker>=7.1,<8", "httpx>=0.28,<1", "sqlalchemy[asyncio]>=2.0,<2.1",
+  "asyncpg>=0.30,<1", "alembic>=1.15,<2", "pydantic-settings>=2.8,<3",
+  "cryptography>=44", "argon2-cffi>=23", "aiosmtplib>=4,<6",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.25", "aiosqlite>=0.21", "ruff>=0.11", "playwright>=1.51"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
