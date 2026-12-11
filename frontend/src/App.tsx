@@ -179,6 +179,7 @@ export function App() {
           {dialog && (
             <ServerDialog
               server={dialog === "new" ? undefined : dialog}
+              existingTags={servers.flatMap((server) => server.tags)}
               onClose={() => setDialog(null)}
               onSave={() => {
                 setDialog(null);

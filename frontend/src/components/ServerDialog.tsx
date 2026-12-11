@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Button, Callout, Checkbox, Dialog, Switch } from "@blueprintjs/core";
 import { post, put } from "../api";
 import type { Server } from "../types";
@@ -6,10 +6,12 @@ import { Field } from "./common";
 
 export function ServerDialog({
   server,
+  existingTags,
   onClose,
   onSave,
 }: {
   server?: Server;
+  existingTags: string[];
   onClose: () => void;
   onSave: () => void;
 }) {
@@ -40,6 +42,24 @@ export function ServerDialog({
     setForm((prev) => ({ ...prev, [key]: value }));
     if (["host", "port", "fingerprint"].includes(key)) setVerified(false);
   };
+  const tagSuggestionsId = useId();
+  const tagParts = form.tags.split(",");
+  const currentTag = tagParts.pop() || "";
+  const selectedTags = new Set(tagParts.map((tag) => tag.trim()));
+  // A datalist replaces the entire value, so retain previously entered tags
+  // and the whitespace before the tag being completed.
+  const tagPrefix = form.tags.slice(
+    0,
+    form.tags.length - currentTag.trimStart().length,
+  );
+  const tagSuggestions = [...new Set(existingTags)]
+    .filter(
+      (tag) =>
+        tag &&
+        !selectedTags.has(tag) &&
+        tag.toLowerCase().startsWith(currentTag.trim().toLowerCase()),
+    )
+    .sort((a, b) => a.localeCompare(b));
   return (
     <Dialog
       isOpen
@@ -87,12 +107,22 @@ export function ServerDialog({
               placeholder="production-eu-01"
             />
           </Field>
-          <Field label="Tags">
+          <Field
+            label="Tags"
+            hint="Choose an existing tag or enter a new one. Separate tags with commas."
+          >
             <input
               value={form.tags}
               onChange={(e) => change("tags", e.target.value)}
               placeholder="production, europe"
+              list={tagSuggestionsId}
+              autoComplete="off"
             />
+            <datalist id={tagSuggestionsId}>
+              {tagSuggestions.map((tag) => (
+                <option key={tag} value={`${tagPrefix}${tag}`} />
+              ))}
+            </datalist>
           </Field>
           <Field label="Host / IP address">
             <input
