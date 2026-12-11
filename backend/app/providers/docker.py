@@ -10,6 +10,29 @@ from .base import Observation
 from ..config import settings
 
 
+def compose_metadata(attrs):
+    """Use Compose identity labels, never infer membership from container names."""
+    labels = attrs.get("Config", {}).get("Labels") or {}
+    prefix = "com.docker.compose."
+    project = labels.get(prefix + "project")
+    if not project:
+        return None
+    return {
+        "project": project,
+        "service": labels.get(prefix + "service"),
+        "container_number": labels.get(prefix + "container-number"),
+        "oneoff": str(labels.get(prefix + "oneoff", "false")).lower() == "true",
+        "version": labels.get(prefix + "version"),
+        "working_dir": labels.get(prefix + "project.working_dir"),
+        "config_files": [
+            path.strip()
+            for path in (labels.get(prefix + "project.config_files") or "").split(",")
+            if path.strip()
+        ],
+        "config_hash": labels.get(prefix + "config-hash"),
+    }
+
+
 def resource_metrics(stats, previous):
     cpu = stats.get("cpu_stats", {})
     old = previous.get("cpu_stats", {}) if previous else stats.get("precpu_stats", {})
@@ -157,6 +180,9 @@ class DockerProvider:
                 "exit_code": state.get("ExitCode"),
                 "rabbitmq_candidate": "rabbitmq" in attrs.get("Config", {}).get("Image", "").lower(),
             }
+            compose = compose_metadata(attrs)
+            if compose:
+                data["compose"] = compose
             if state.get("Running"):
                 try:
                     stats = container.stats(stream=False, one_shot=True)

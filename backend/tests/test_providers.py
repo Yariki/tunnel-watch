@@ -92,19 +92,27 @@ def test_stopped_container_does_not_report_old_health_failure():
 
     provider = DockerProvider.__new__(DockerProvider)
     provider.stop = threading.Event()
-    provider.ensure_stream = lambda key: False
+    provider.ensure_stream = lambda key, retry_completed=False: False
     container = SimpleNamespace(
         id="stopped",
         name="stopped",
         attrs={
             "State": {"Running": False, "Status": "exited", "Health": {"Status": "unhealthy"}},
-            "Config": {"Image": "fixture"},
+            "Config": {
+                "Image": "fixture",
+                "Labels": {
+                    "com.docker.compose.project": "fixture-project",
+                    "com.docker.compose.service": "worker",
+                },
+            },
         },
     )
     provider.client = SimpleNamespace(containers=SimpleNamespace(list=lambda **kwargs: [container]))
     result = provider.collect_sync()
     assert result[0].state == "exited"
     assert result[0].metrics["unhealthy"] == 0
+    assert result[0].data["compose"]["project"] == "fixture-project"
+    assert result[0].data["compose"]["service"] == "worker"
 
 
 async def test_sdk_timeout_does_not_spawn_overlapping_collection_threads():

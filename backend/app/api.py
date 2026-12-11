@@ -15,6 +15,7 @@ from sqlalchemy import and_, delete, func, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
+from .compose import MAX_FILES, config_paths, read_config_files
 from .db import (
     Alert,
     Audit,
@@ -377,6 +378,66 @@ async def metrics(
     rows.reverse()
     stride = max(1, len(rows) // 800)
     return [record(row) for row in rollups] + [record(row) for row in rows[::stride]]
+
+
+@app.get("/api/resources/{resource_id}/compose-config")
+async def compose_config(
+    resource_id: str,
+    project: bool = False,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    resource = await db.get(Resource, resource_id)
+    if not resource or not permitted(user, resource.server_id):
+        raise HTTPException(404, "Resource not found")
+    if user.role != "admin" and not user.sensitive:
+        raise HTTPException(403, "Sensitive data access is required to read Compose configuration")
+    metadata = resource.data.get("compose")
+    if resource.provider != "docker" or resource.kind != "container" or not metadata:
+        raise HTTPException(400, "This container has no Compose metadata")
+    if resource.state == "removed":
+        raise HTTPException(409, "This container has been removed")
+    server = await get_server(db, user, resource.server_id)
+    if not server.enabled or not server.docker_enabled:
+        raise HTTPException(409, "Docker monitoring is paused")
+    sources = [metadata]
+    if project:
+        members = await db.scalars(
+            select(Resource)
+            .where(
+                Resource.server_id == resource.server_id,
+                Resource.provider == "docker",
+                Resource.kind == "container",
+                Resource.state != "removed",
+            )
+            .order_by(Resource.name, Resource.id)
+        )
+        sources = [
+            row.data["compose"]
+            for row in members
+            if row.data.get("compose", {}).get("project") == metadata["project"]
+        ]
+    paths = config_paths(sources)
+    # Audit access attempts, including unavailable files, without storing their contents.
+    await audit(db, user, "compose.config.read", resource.id, {"project": project, "file_count": len(paths)})
+    await db.commit()
+    if not paths:
+        return {
+            "files": [],
+            "notice": "Compose did not record usable configuration paths on these containers.",
+        }
+    try:
+        files = await read_config_files(server, paths)
+    except (asyncssh.Error, OSError, TimeoutError, ValueError):
+        raise HTTPException(
+            502, "Compose files are unavailable. Check SSH connectivity, SFTP support, and file permissions."
+        ) from None
+    return {
+        "files": files,
+        "notice": f"Only the first {MAX_FILES} configuration files are shown."
+        if len(paths) > MAX_FILES
+        else None,
+    }
 
 
 @app.post("/api/resources/{resource_id}/operations", status_code=202)

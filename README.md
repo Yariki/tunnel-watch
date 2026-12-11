@@ -44,6 +44,9 @@ Use **Connection** to replace credentials or accept a verified replacement host 
 ## Docker
 
 - Container inventory, health, restart counts, CPU, memory, network and block I/O counters.
+- **Compose projects** groups containers by server and the Compose project label, with service/container counts, status, CPU and memory totals, and expandable container lists. **All containers** keeps the flat inventory available; containers without Compose labels appear under **Standalone containers**. Project search matches project, service, container, image, and server names.
+- Project info and container info show Compose metadata, including source-file paths and working directories. Container info also identifies the service, replica, and configuration hash. Membership uses [Docker Compose identity labels](https://docs.docker.com/reference/compose-file/container-spec/), so custom container names and replicas are supported.
+- **Load Compose files** reads the referenced source files on demand through the monitored server's pinned SSH connection using SFTP. The SSH account needs SFTP enabled and read access to those paths. Files may be unavailable when Compose ran on another machine or a deployment tool removed them. These are current source files, not a reconstruction of the deployed configuration: overrides are displayed separately, variables are not expanded, and `.env` or referenced secrets are not loaded automatically. Source files can contain secrets, so viewing them requires administrator or sensitive-data access and is audited without storing file contents. Reads are bounded to 16 files, 256 KiB per file, 1 MiB per request, and 30 seconds; unsupported, missing, or unreadable files show an explanation. Existing inventory gains Compose metadata on its next successful collection after updating the worker.
 - Lifecycle events, continuous log streams, searchable retained logs, saved text filters, and recurring-error grouping.
 - Logs display the container name, server, and short Docker ID. Filter container names with **Name starts with** or **Exact name**; both matches are case-insensitive and combine with text, severity, server, and time filters. Recent activity also identifies the container. Older records use retained Docker inventory when available; an unknown name still leaves the Docker ID visible.
 - Audited start, stop and restart requests with explicit confirmation and execution-time permission checks.
@@ -79,7 +82,7 @@ Notification channels support SMTP with TLS, ntfy JSON publishing, and webhooks.
 | Operator | Viewer access plus Docker lifecycle operations and alert acknowledgement |
 | Administrator | Manage servers, credentials, rules, channels, users, and audit history |
 
-Each non-administrator may be limited to explicit server IDs. Sensitive log access is separately granted. Permissions are enforced on HTTP requests, WebSockets, and worker operation execution. Changes to a user revoke existing sessions. Sessions use HttpOnly, SameSite cookies, CSRF tokens, and origin validation; local passwords use Argon2id. Audit records are append-only through the application API, but the database administrator can modify them.
+Each non-administrator may be limited to explicit server IDs. Access to sensitive logs and Compose source files is separately granted. Permissions are enforced on HTTP requests, WebSockets, and worker operation execution. Changes to a user revoke existing sessions. Sessions use HttpOnly, SameSite cookies, CSRF tokens, and origin validation; local passwords use Argon2id. Audit records are append-only through the application API, but the database administrator can modify them.
 
 ## Configuration and retention
 
@@ -153,10 +156,17 @@ uv run pytest -q
 uv run ruff check --config pyproject.toml . ../scripts
 cd ../frontend
 npm ci
+npm test
 npm run build
 ```
 
 The backend suite uses isolated SQLite databases plus real in-process SSH forwarding. PostgreSQL-specific tests run when `TEST_POSTGRES_URL` points to a disposable, migrated database. They cover partitioning, hourly aggregation, and row locking.
+
+Frontend grouping tests use Node 22.6+ with TypeScript stripping. The Compose browser test uses mocked API responses, including duplicate project names on different servers and unavailable source files; it never connects to monitored servers. Run it against a frontend dev or preview server:
+
+```bash
+TW_UI_URL=http://127.0.0.1:5173 backend/.venv/bin/python scripts/compose_browser_smoke.py
+```
 
 ```bash
 cd backend

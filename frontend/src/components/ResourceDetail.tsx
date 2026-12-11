@@ -3,6 +3,7 @@ import { Button, Callout, Dialog, HTMLSelect } from "@blueprintjs/core";
 import { api, post } from "../api";
 import type { Metric, Resource, User } from "../types";
 import { Chart, Status } from "./common";
+import { ComposeConfig } from "./ComposeConfig";
 
 export function ResourceDetail({
   resource,
@@ -53,6 +54,10 @@ export function ResourceDetail({
     resource.provider === "docker"
       ? ["cpu_percent", "memory_percent"]
       : ["messages", "messages_ready", "messages_unacknowledged"];
+  const canOperate =
+    resource.provider === "docker" &&
+    resource.kind === "container" &&
+    user.role !== "viewer";
   return (
     <Dialog
       isOpen
@@ -79,18 +84,23 @@ export function ResourceDetail({
           Last collected {new Date(resource.collected_at).toLocaleString()}
         </p>
         <div className="metadata-grid">
-          {Object.entries(resource.data).map(([key, value]) => (
-            <div key={key}>
-              <span>{key.replaceAll("_", " ")}</span>
-              <code>
-                {typeof value === "object"
-                  ? JSON.stringify(value)
-                  : String(value)}
-              </code>
-            </div>
-          ))}
+          {Object.entries(resource.data)
+            .filter(([key]) => key !== "compose")
+            .map(([key, value]) => (
+              <div key={key}>
+                <span>{key.replaceAll("_", " ")}</span>
+                <code>
+                  {typeof value === "object"
+                    ? JSON.stringify(value)
+                    : String(value)}
+                </code>
+              </div>
+            ))}
         </div>
-        {resource.provider === "docker" && user.role !== "viewer" && (
+        {resource.provider === "docker" && (
+          <ComposeConfig resources={[resource]} user={user} />
+        )}
+        {canOperate && (
           <div className="operation-box">
             <h4>Container operations</h4>
             <div className="button-row">

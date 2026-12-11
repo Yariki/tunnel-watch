@@ -1655,3 +1655,57 @@ footer b {
     transition: none !important;
   }
 }
+
+.compose-project {
+  border-top: 1px solid var(--border);
+}
+.compose-project-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--surface-raised);
+}
+.compose-project-name {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.compose-project-name small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.standalone-containers > h4 {
+  padding: 18px 20px 0;
+  border-top: 1px solid var(--border);
+}
+.compose-config {
+  margin: 22px 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.compose-config .metadata-grid code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.compose-config .bp6-callout {
+  margin-top: 12px;
+}
+.compose-file h5 {
+  overflow-wrap: anywhere;
+  margin: 18px 0 8px;
+}
+.compose-file pre {
+  max-height: 420px;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  tab-size: 2;
+}

@@ -36,6 +36,22 @@ export type Resource = {
   collected_at: string;
   stale: boolean;
 };
+export type ComposeMetadata = {
+  project: string;
+  service: string | null;
+  container_number: string | null;
+  oneoff: boolean;
+  version: string | null;
+  working_dir: string | null;
+  config_files: string[];
+  config_hash: string | null;
+};
+export type ComposeProject = {
+  id: string;
+  name: string;
+  serverId: string;
+  containers: Resource[];
+};
 export type Alert = {
   id: string;
   server_id: string;

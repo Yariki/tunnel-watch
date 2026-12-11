@@ -2,11 +2,10 @@ import { useState, useEffect, useCallback } from "react";
 import { Button, Callout, Spinner } from "@blueprintjs/core";
 import { api, post, setCsrf } from "./api";
 import type { Alert, Event, Metric, Resource, Server, User } from "./types";
-import { Panel } from "./components/common";
 import { Login } from "./components/Login";
 import { ServerDialog } from "./components/ServerDialog";
 import { ResourceDetail } from "./components/ResourceDetail";
-import { ResourceTable } from "./components/ResourceTable";
+import { DockerView } from "./components/DockerView";
 import { LogExplorer } from "./components/LogExplorer";
 import { Settings } from "./components/Settings";
 import { WorkspaceShell } from "./components/WorkspaceShell";
@@ -189,6 +188,7 @@ export function App() {
           )}
           {selected && (
             <ResourceDetail
+              key={selected.id}
               resource={resources.find((r) => r.id === selected.id) || selected}
               theme={theme}
               user={user}
@@ -258,13 +258,12 @@ export function App() {
         />
       )}
       {view === "Docker" && (
-        <Panel title="Container inventory" hint="Docker Engine over SSH">
-          <ResourceTable
-            items={docker}
-            servers={servers}
-            onSelect={setSelected}
-          />
-        </Panel>
+        <DockerView
+          items={docker}
+          servers={servers}
+          user={user}
+          onSelect={setSelected}
+        />
       )}
       {view === "RabbitMQ" && (
         <RabbitMQView

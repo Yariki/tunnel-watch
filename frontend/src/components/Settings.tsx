@@ -428,7 +428,7 @@ export function Settings({
                     {u.server_ids === null
                       ? "All servers"
                       : `${u.server_ids.length} servers`}{" "}
-                    · {u.sensitive ? "Log access" : "Metadata only"}
+                    · {u.role === "admin" || u.sensitive ? "Logs and Compose files" : "Metadata only"}
                   </small>
                 </div>
                 <Switch
@@ -484,7 +484,7 @@ export function Settings({
                 />
               </Field>
               <Checkbox
-                label="Allow access to sensitive logs"
+                label="Allow access to sensitive logs and Compose files"
                 checked={account.sensitive}
                 onChange={(e) =>
                   setAccount({ ...account, sensitive: e.currentTarget.checked })

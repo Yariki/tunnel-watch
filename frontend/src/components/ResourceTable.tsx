@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Button, HTMLSelect, Icon, InputGroup } from "@blueprintjs/core";
 import type { Resource, Server } from "../types";
 import { time, number, Empty, Status } from "./common";
+import { composeOf } from "../compose";
 
 export function ResourceTable({
   items,
@@ -18,7 +19,14 @@ export function ResourceTable({
     [search, setSearch] = useState(""),
     [sort, setSort] = useState("name");
   const rows = items
-    .filter((r) => r.name.toLowerCase().includes(search.toLowerCase()))
+    .filter((r) =>
+      [
+        r.name,
+        ...(!rabbit
+          ? [composeOf(r)?.project, composeOf(r)?.service, r.data.image]
+          : []),
+      ].some((value) => value?.toLowerCase().includes(search.toLowerCase())),
+    )
     .sort((a, b) =>
       sort === "name"
         ? a.name.localeCompare(b.name)
@@ -31,7 +39,9 @@ export function ResourceTable({
         <InputGroup
           leftIcon="search"
           placeholder={
-            rabbit ? "Find a queue or resource…" : "Find a container…"
+            rabbit
+              ? "Find a queue or resource…"
+              : "Find a container, project, or service…"
           }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -100,6 +110,13 @@ export function ResourceTable({
                         ? `${row.kind} · ${row.data.vhost ?? "—"}`
                         : row.data.image}
                     </small>
+                    {!rabbit && composeOf(row) && (
+                      <small>
+                        {composeOf(row)!.project} /{" "}
+                        {composeOf(row)!.service || "Unknown service"}
+                        {composeOf(row)!.oneoff ? " · one-off" : ""}
+                      </small>
+                    )}
                   </td>
                   <td>
                     {servers.find((s) => s.id === row.server_id)?.name || "—"}
