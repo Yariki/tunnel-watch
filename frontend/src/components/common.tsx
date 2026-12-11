@@ -109,10 +109,14 @@ export function Chart({
   rows,
   fields,
   theme,
+  labels,
+  emptyDescription = "History appears after the first successful collection.",
 }: {
   rows: Metric[];
   fields: string[];
   theme: string;
+  labels?: Record<string, string>;
+  emptyDescription?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const hasValues = rows.some((row) =>
@@ -146,9 +150,9 @@ export function Chart({
         },
       },
       series: fields.map((name) => ({
-        name: name.replaceAll("_", " "),
+        name: labels?.[name] || name.replaceAll("_", " "),
         type: "line",
-        showSymbol: rows.length <= 1,
+        showSymbol: rows.length <= 1 || rows.some((row) => typeof row.values[name] !== "number"),
         smooth: false,
         areaStyle: { opacity: 0.05 },
         data: rows.map((row) => [row.at, row.values[name] ?? null]),
@@ -160,7 +164,7 @@ export function Chart({
       observer.disconnect();
       chart.dispose();
     };
-  }, [rows, fields.join(","), theme]);
+  }, [rows, fields.join(","), theme, labels]);
   return hasValues ? (
     <div
       ref={element}
@@ -169,7 +173,7 @@ export function Chart({
     />
   ) : (
     <Empty title="Waiting for measurements">
-      History appears after the first successful collection.
+      {emptyDescription}
     </Empty>
   );
 }

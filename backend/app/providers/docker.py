@@ -1,12 +1,14 @@
 import asyncio
 import queue
 import threading
+from time import monotonic
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import docker
 
 from .base import Observation
+from .docker_metrics import DockerMetricHistory
 from ..config import settings
 
 
@@ -65,6 +67,7 @@ class DockerProvider:
         self.stream_slots = stream_slots
         self.cursors = cursors or {}
         self.previous = {}
+        self.metric_history = DockerMetricHistory(settings().poll_seconds * 3)
         self.messages = queue.Queue(maxsize=2000)
         self.stop = threading.Event()
         self.streams = {}
@@ -161,6 +164,10 @@ class DockerProvider:
         observations = []
         self.ensure_stream("__events__")
         containers = self.client.containers.list(all=True)
+        identifiers = {container.id for container in containers}
+        self.metric_history.retain(identifiers)
+        for identifier in self.previous.keys() - identifiers:
+            del self.previous[identifier]
         for container in containers:
             if self.stop.is_set():
                 break
@@ -171,6 +178,9 @@ class DockerProvider:
                 "restart_count": attrs.get("RestartCount", 0),
                 "unhealthy": int(bool(state.get("Running")) and health == "unhealthy"),
             }
+            metrics.update(self.metric_history.sample_restarts(
+                container.id, attrs.get("RestartCount"), monotonic()
+            ))
             data = {
                 "image": attrs.get("Config", {}).get("Image"),
                 "health": health,
@@ -183,6 +193,7 @@ class DockerProvider:
             compose = compose_metadata(attrs)
             if compose:
                 data["compose"] = compose
+            stats = None
             if state.get("Running"):
                 try:
                     stats = container.stats(stream=False, one_shot=True)
@@ -190,6 +201,11 @@ class DockerProvider:
                     self.previous[container.id] = stats
                 except docker.errors.DockerException:
                     data["metrics_unavailable"] = True
+            if stats is None:
+                self.previous.pop(container.id, None)
+            metrics.update(self.metric_history.sample_io(
+                container.id, (state.get("StartedAt"), attrs.get("RestartCount")), stats, monotonic()
+            ))
             # Docker returns retained history even for stopped containers. Such a stream
             # ends after backfill and is kept complete until the container runs again.
             data["logs_streaming"] = self.ensure_stream(container.id, retry_completed=bool(state.get("Running")))

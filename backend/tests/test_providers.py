@@ -7,6 +7,7 @@ import pytest
 
 from app.providers.docker import resource_metrics
 from app.providers.docker import DockerProvider
+from app.providers.docker_metrics import DockerMetricHistory
 from app.providers.rabbitmq import RabbitMQProvider
 from app.security import seal
 from app.transport import connect
@@ -92,6 +93,8 @@ def test_stopped_container_does_not_report_old_health_failure():
 
     provider = DockerProvider.__new__(DockerProvider)
     provider.stop = threading.Event()
+    provider.previous = {}
+    provider.metric_history = DockerMetricHistory(45)
     provider.ensure_stream = lambda key, retry_completed=False: False
     container = SimpleNamespace(
         id="stopped",

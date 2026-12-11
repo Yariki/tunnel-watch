@@ -105,6 +105,13 @@ async def evaluate(db, stale_seconds=45):
                     and not server_down
                     and r.state != "removed"
                 ]
+                sampled_targets = {target for target, _, _, _ in samples}
+                for resource in owned:
+                    pending = existing.get((rule.id, resource.id))
+                    if pending and pending.state == "pending" and resource.id not in sampled_targets:
+                        # An unavailable counter-derived value breaks a sustained breach.
+                        # Keep firing incidents open: missing data is not recovery.
+                        pending.state = "resolved"
             for target, name, value, container_id in samples:
                 key = (rule.id, target)
                 alert = existing.get(key)

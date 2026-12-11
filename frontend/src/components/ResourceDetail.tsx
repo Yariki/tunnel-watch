@@ -5,6 +5,27 @@ import type { Metric, Resource, User } from "../types";
 import { Chart, Status } from "./common";
 import { ComposeConfig } from "./ComposeConfig";
 
+const dockerCharts = {
+  usage: { label: "CPU and memory (%)", fields: ["cpu_percent", "memory_percent"] },
+  network: {
+    label: "Network throughput (bytes/s)",
+    fields: ["network_rx_bytes_per_second", "network_tx_bytes_per_second"],
+  },
+  disk: {
+    label: "Disk throughput (bytes/s)",
+    fields: ["block_read_bytes_per_second", "block_write_bytes_per_second"],
+  },
+  restarts: { label: "Restarts in the last 5 minutes", fields: ["restarts_5m"] },
+};
+
+const dockerMetricLabels = {
+  network_rx_bytes_per_second: "Receive",
+  network_tx_bytes_per_second: "Send",
+  block_read_bytes_per_second: "Read",
+  block_write_bytes_per_second: "Write",
+  restarts_5m: "Restarts / 5 min",
+};
+
 export function ResourceDetail({
   resource,
   theme,
@@ -22,6 +43,7 @@ export function ResourceDetail({
 }) {
   const [metrics, setMetrics] = useState<Metric[]>([]),
     [hours, setHours] = useState(6);
+  const [chart, setChart] = useState<keyof typeof dockerCharts>("usage");
   const [operation, setOperation] = useState(""),
     [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{
@@ -52,7 +74,7 @@ export function ResourceDetail({
   }, [resource.id, resource.collected_at, hours]);
   const fields =
     resource.provider === "docker"
-      ? ["cpu_percent", "memory_percent"]
+      ? dockerCharts[chart].fields
       : ["messages", "messages_ready", "messages_unacknowledged"];
   const canOperate =
     resource.provider === "docker" &&
@@ -79,7 +101,34 @@ export function ResourceDetail({
             ]}
           />
         </div>
-        <Chart rows={metrics} fields={fields} theme={theme} />
+        {resource.provider === "docker" && (
+          <label className="field">
+            <span>Metric history</span>
+            <HTMLSelect
+              aria-label="Metric history"
+              value={chart}
+              onChange={(e) => setChart(e.target.value as keyof typeof dockerCharts)}
+              options={Object.entries(dockerCharts).map(([value, { label }]) => ({ value, label }))}
+            />
+            {chart !== "usage" && (
+              <small>
+                {chart === "restarts"
+                  ? "Requires five minutes of continuous observations. Restarts are counted when first observed."
+                  : "Rates use two valid samples. Missing or reset counters and collection gaps are unavailable."}
+                {hours > 24 && " Older history uses hourly averages."}
+              </small>
+            )}
+          </label>
+        )}
+        <Chart
+          rows={metrics}
+          fields={fields}
+          theme={theme}
+          labels={resource.provider === "docker" ? dockerMetricLabels : undefined}
+          emptyDescription={resource.provider === "docker" && chart !== "usage"
+            ? "History appears once enough valid samples are available. Missing or unsupported counters remain unavailable."
+            : undefined}
+        />
         <p className="muted">
           Last collected {new Date(resource.collected_at).toLocaleString()}
         </p>
