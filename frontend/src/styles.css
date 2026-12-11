@@ -965,6 +965,33 @@ td small {
 .settings-form > .bp6-control {
   margin-bottom: 15px;
 }
+.metric-description {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.metric-description p {
+  margin: 8px 0 0;
+}
+.metric-description dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 10px 0;
+}
+.metric-description dt {
+  color: var(--muted);
+}
+.metric-description dd {
+  margin: 0;
+}
 .rule-container-scope {
   max-height: 220px;
   overflow-y: auto;

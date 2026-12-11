@@ -72,6 +72,8 @@ HTTPS management endpoints retain certificate verification and use the broker ho
 
 Administrators configure thresholds, comparison operators, duration, severity, cooldown, server scope, and enabled state. Operators can acknowledge alerts. Recovery creates a resolution event and notification. Missing samples never count as healthy threshold samples. Maintenance pauses alert evaluation for the selected server.
 
+In **Settings → Rules**, selecting a metric shows its description, unit, data source, and interpretation guidance. The same guidance appears when editing a rule. CPU percentages use one core as 100%, restart counts are cumulative, and error-log counts always use a rolling five-minute window regardless of the rule's sustained duration.
+
 Related alerts are grouped by server. SSH outages provide an evidence-based possible transport cause; this is deterministic correlation, not a learned causal model. An acknowledgement suppresses further firing notifications until recovery. Rule changes restart evaluation windows.
 
 Notification channels support SMTP with TLS, ntfy JSON publishing, and webhooks. Secrets are encrypted. Webhooks optionally include an HMAC-SHA256 signature and a stable `Idempotency-Key`. Delivery is at least once with bounded retries; receivers should deduplicate using that key. A timeout can occur after a receiver accepted a notification. Test sends are explicit UI actions.

@@ -10,6 +10,7 @@ import {
 import { api, post, put, patch } from "../api";
 import type { Resource, Server, Rule } from "../types";
 import { Field, Panel, Empty, Status, time } from "./common";
+import { RULE_METRICS } from "../metrics";
 
 export function Settings({
   servers,
@@ -49,6 +50,7 @@ export function Settings({
     server_ids: null as string[] | null,
   });
   const [busy, setBusy] = useState(false);
+  const selectedMetric = RULE_METRICS.find((metric) => metric.value === rule.metric);
   const load = async () => {
     try {
       if (tab === "System") setSystem(await api("/system"));
@@ -157,29 +159,34 @@ export function Settings({
               </Field>
               <Field label="Metric">
                 <HTMLSelect
+                  aria-describedby="rule-metric-description"
                   value={rule.metric}
                   onChange={(e) => setRule({
                     ...rule,
                     metric: e.target.value,
                     container_ids: e.target.value === "error_logs" ? rule.container_ids : [],
                   })}
-                  options={[
-                    "server_unreachable",
-                    "data_stale",
-                    "cpu_percent",
-                    "memory_percent",
-                    "restart_count",
-                    "unhealthy",
-                    "messages",
-                    "messages_ready",
-                    "messages_unacknowledged",
-                    "consumers",
-                    "memory_alarm",
-                    "disk_alarm",
-                    "error_logs",
-                  ]}
+                  options={RULE_METRICS.map(({ value, label }) => ({ value, label }))}
                 />
               </Field>
+              <div
+                id="rule-metric-description"
+                className="metric-description"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {selectedMetric ? (
+                  <>
+                    <strong>{selectedMetric.label}</strong>
+                    <p>{selectedMetric.description}</p>
+                    <dl>
+                      <dt>Unit</dt><dd>{selectedMetric.unit}</dd>
+                      <dt>Source</dt><dd>{selectedMetric.source}</dd>
+                    </dl>
+                    <p>{selectedMetric.guidance}</p>
+                  </>
+                ) : <p>No description is available for this metric.</p>}
+              </div>
               <div className="form-grid">
                 <Field label="Condition">
                   <HTMLSelect
